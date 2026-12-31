@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en"><meta charset="{{CHARSET}}"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><title>{{TITLE}}</title>
+<meta name="generator" content="Quetzalli, https://github.com/damiantorresmx11/quetzalli">
+<style>
+html,body{margin:0;height:100%;background:#17191b;color:#fff;font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden}
+canvas,#poster{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh}canvas{touch-action:none;cursor:grab}canvas:active{cursor:grabbing}#poster{object-fit:cover}
+#bar{position:fixed;left:0;right:0;bottom:0;display:flex;gap:16px;align-items:flex-end;justify-content:space-between;padding:28px 20px 16px;background:linear-gradient(transparent,rgba(0,0,0,.36));pointer-events:none}
+#bar b{display:block;font-size:17px;font-weight:600}#s{opacity:.85;font-variant-numeric:tabular-nums}#b{display:flex;gap:8px;flex:none}
+[hidden]{display:none!important}button{pointer-events:auto;font:inherit;color:#fff;background:rgba(255,255,255,.16);border:0;border-radius:8px;padding:9px 13px;cursor:pointer;backdrop-filter:blur(8px)}button:hover{background:rgba(255,255,255,.28)}button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+@media(max-width:560px){#bar{padding:20px 14px 14px;font-size:12px}#bar b{font-size:15px}}
+</style>
+{{POSTER}}<canvas id="c" aria-label="{{TITLE}}"></canvas>
+<div id="bar"><div><b>{{TITLE}}</b><span id="s" role="status"></span></div><div id="b" hidden><button id="l"></button><button id="p"></button></div></div>
+<script>
+{{VIEWER}}
+const SHADERS={{SHADERS}},OPTIONS={{OPTIONS}},WASM="{{WASM}}",SCENE="{{SCENE}}",$=i=>document.getElementById(i);
+const un=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+addEventListener('DOMContentLoaded',async()=>{try{
+  $('s').textContent=TXT.read;document.documentElement.lang=ES?'es':'en';
+  let v;v=await start({wasm:un(WASM),scene:SCENE?un(SCENE):await payload('quetzalli-scene:'),canvas:$('c'),status:t=>{$('s').textContent=t;if($('poster')&&v?.samples>3)$('poster').remove()},options:OPTIONS,shaders:SHADERS});
+  window.quetzalli=v;$('b').hidden=false;
+  const n=()=>$('l').textContent=TXT.light+': '+TXT.L[v.state.light];n();$('l').onclick=()=>{v.setLight(v.state.light+1);n()};
+  $('p').textContent=TXT.save;$('p').onclick=async()=>{const a=document.createElement('a');a.href=URL.createObjectURL(await v.blob());a.download=document.title+'.png';a.click()};
+}catch(e){$('s').textContent=e.message;window.failed=e.message}
+});
+</script>

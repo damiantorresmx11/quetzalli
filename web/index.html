@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,">
+<title>Quetzalli: a path-traced 3D model in one HTML file</title>
+<meta name="description" content="Drop a .glb and download one HTML file that path traces it in any modern browser. Free, open source, nothing is uploaded.">
+<meta property="og:title" content="Quetzalli"><meta property="og:description" content="Drop a .glb, get one HTML file that path traces it."><meta property="og:image" content="card.jpg">
+<style>
+:root{--ink:#15181a;--dim:#474d51;--paper:rgba(250,250,249,.93);--line:rgba(21,24,26,.16);--jade:#00614a;--jade-ink:#fff}
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#8d9094;color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+canvas{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;touch-action:none;cursor:grab;outline-offset:-3px}canvas:active{cursor:grabbing}
+aside{position:fixed;left:24px;top:24px;width:min(380px,calc(100vw - 32px));max-height:calc(100dvh - 48px);overflow:auto;padding:26px 26px 22px;background:var(--paper);border-radius:14px}
+header{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:20px;font-weight:650}header a{font-weight:500}
+h1{font-size:29px;line-height:1.14;letter-spacing:-.02em;font-weight:680;margin:0 0 10px;text-wrap:balance}p{margin:0 0 16px;color:var(--dim)}a{color:var(--jade)}
+button,.file{font:inherit;font-weight:560;border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:9px;padding:9px 13px;cursor:pointer}button:hover,.file:hover{border-color:var(--ink)}
+.go{display:block;width:100%;text-align:center;background:var(--jade);border-color:var(--jade);color:var(--jade-ink);padding:12px}.go:hover{background:#004c3a}.go:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:2px solid var(--jade);outline-offset:2px}input[type=file]{position:absolute;opacity:0;width:1px;height:1px}input[type=file]:focus-visible+.file{outline:2px solid var(--jade);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:14px;color:var(--dim)}fieldset{border:0;margin:0 0 14px;padding:0}legend,label.t{display:block;font-weight:600;margin-bottom:6px;padding:0}
+.seg{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.seg button{padding:8px 2px}.seg button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}
+input[type=text]{font:inherit;width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:9px;background:#fff;margin-bottom:14px;color:inherit}.c{display:flex;gap:9px;align-items:center;margin-bottom:8px}.c input{accent-color:var(--jade);width:17px;height:17px}
+#s{position:fixed;right:24px;bottom:18px;color:#fff;font-size:13px;font-variant-numeric:tabular-nums;text-shadow:0 1px 3px rgba(0,0,0,.55);text-align:right;pointer-events:none;max-width:60vw}
+#drop{position:fixed;inset:14px;border:3px dashed #fff;border-radius:18px;display:none;place-items:center;font-size:26px;font-weight:650;color:#fff;background:rgba(0,60,46,.45);pointer-events:none}.over #drop{display:grid}
+#e{color:#a11;font-weight:560}#e:empty{display:none}[hidden]{display:none!important}
+@media(max-width:720px){aside{left:0;right:0;top:auto;bottom:0;width:100%;max-height:56dvh;border-radius:16px 16px 0 0;padding:20px 18px}h1{font-size:23px}header{margin-bottom:12px}#s{top:12px;bottom:auto;right:14px}canvas{height:46dvh}}
+</style>
+<canvas id="c" aria-label="3D preview"></canvas>
+<aside>
+  <header><span>Quetzalli</span><a href="https://github.com/damiantorresmx11/quetzalli">GitHub</a></header>
+  <section id="intro">
+    <h1 data-t="h">Your 3D model, path traced, in one HTML file</h1>
+    <p data-t="p">Drop a .glb anywhere on this page. You get a file that opens in any modern browser, offline, with real light. The model never leaves your computer.</p>
+  </section>
+  <p id="e" role="alert"></p>
+  <section id="edit" hidden>
+    <label class="t" for="t" data-t="title">Title</label><input type="text" id="t">
+    <fieldset><legend data-t="light">Light</legend><div class="seg" id="l"></div></fieldset>
+    <label class="c"><input type="checkbox" id="f" checked><span data-t="floor">Stand it on a floor</span></label>
+    <label class="c"><input type="checkbox" id="w" checked><span data-t="webp">Smaller textures</span></label>
+    <p data-t="view">The file opens on the view you see now. Drag to change it.</p>
+    <button class="go" id="d"></button>
+  </section>
+  <div class="row"><input type="file" id="i" accept=".glb,model/gltf-binary"><label class="file" for="i" id="pick" data-t="pick">Choose a .glb</label></div>
+  <div class="row" id="ex"><span data-t="try">Or try</span></div>
+</aside>
+<div id="s" role="status"></div><div id="drop" data-t="drop">Drop your .glb</div>
+<script src="viewer/viewer.js"></script>
+<script type="module">
+import { decompress } from './decompress.mjs';
+import { core, container, html, LIGHTS } from './pack.mjs';
+const $ = i => document.getElementById(i), es = ES, T = es ? {
+  h: 'Tu modelo 3D, con luz real, en un solo archivo HTML', p: 'Suelta un .glb en cualquier parte de esta página. Obtienes un archivo que abre en cualquier navegador moderno, sin conexión y con trazado de rayos. El modelo no sale de tu computadora.',
+  title: 'Título', light: 'Luz', floor: 'Apoyarlo en un piso', webp: 'Texturas más ligeras', view: 'El archivo abrirá con la vista que ves ahora. Arrastra para cambiarla.', pick: 'Elegir un .glb', other: 'Elegir otro .glb', try: 'O prueba con', drop: 'Suelta tu .glb', dl: 'Descargar HTML', wait: 'Empaquetando…',
+  glb: 'Solo se aceptan archivos .glb. Exporta tu modelo como glTF binario.', ex: ['Quetzal', 'Coche', 'Materiales'],
+} : { title: 'Title', other: 'Choose another .glb', dl: 'Download HTML', wait: 'Packing…', glb: 'Only .glb files are accepted. Export your model as binary glTF.', ex: ['Quetzal', 'Toy car', 'Materials'] };
+if (es) { document.documentElement.lang = 'es'; document.querySelectorAll('[data-t]').forEach(e => e.textContent = T[e.dataset.t] ?? e.textContent); }
+const get = async f => { const r = await fetch(f); if (!r.ok) throw new Error(`${f}: ${r.status}`); return r; };
+const names = ['trace', 'denoise', 'display'], files = {}, wasm = new Uint8Array(await (await get('dist/quetzalli.wasm')).arrayBuffer());
+await Promise.all([...names.map(async n => files[n] = await (await get(`viewer/${n}.wgsl`)).text()), (async () => files.viewer = await (await get('viewer/viewer.js')).text())(), (async () => files.template = await (await get('viewer/template.html')).text())()]);
+const engine = await core(wasm);
+const gzip = async d => new Uint8Array(await new Response(new Blob([d]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
+const b64 = u => { let s = ''; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode(...u.subarray(i, i + 32768)); return btoa(s); };
+const status = (t, bad) => { $('s').textContent = t; if (bad) $('e').textContent = t; };
+let v, parts, scene, name = 'model', token = 0;
+
+async function view(sc, options) {
+  const k = ++token; v?.destroy(); v = null;
+  const c = $('c').cloneNode(); $('c').replaceWith(c);
+  const a = await start({ wasm: wasm.slice(), scene: sc, canvas: c, status, options: { ...options, shift: innerWidth > 720 ? 200 / innerWidth : 0 }, shaders: files });
+  if (k !== token) return a.destroy();
+  v = a; window.quetzalli = a; sync();
+}
+function sync() { [...$('l').children].forEach((b, i) => b.setAttribute('aria-pressed', v?.state.light === i)); if (v) $('f').checked = v.state.floor; }
+TXT.L.forEach((t, i) => { const b = document.createElement('button'); b.textContent = t; b.onclick = () => { v?.setLight(i); sync(); }; $('l').append(b); });
+$('f').onchange = e => v?.setFloor(e.target.checked);
+
+// textures become WebP when that saves space
+async function lighten(p) {
+  const meta = JSON.parse(new TextDecoder().decode(p[0])), out = p.slice();
+  await Promise.all(meta.images.map(async (type, i) => {
+    const bm = await createImageBitmap(new Blob([p[i + 2]], { type }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }), k = Math.min(1, 2048 / Math.max(bm.width, bm.height));
+    const c = new OffscreenCanvas(Math.max(1, bm.width * k | 0), Math.max(1, bm.height * k | 0)); c.getContext('2d').drawImage(bm, 0, 0, c.width, c.height);
+    const b = new Uint8Array(await (await c.convertToBlob({ type: 'image/webp', quality: .88 })).arrayBuffer());
+    if (b.length < p[i + 2].length) { out[i + 2] = b; meta.images[i] = 'image/webp'; }
+  }));
+  out[0] = new TextEncoder().encode(JSON.stringify(meta)); return out;
+}
+async function build() { scene = await container($('w').checked ? await lighten(parts) : parts, gzip); $('d').textContent = `${T.dl}, ${((scene.length * 1.016 + wasm.length * 1.34 + 4e4) / 1e6).toFixed(1)} MB`; }
+async function open(file) {
+  $('e').textContent = '';
+  try {
+    if (!/\.glb$/i.test(file.name)) throw new Error(T.glb);
+    status(TXT.read); parts = engine.pack(await decompress(new Uint8Array(await file.arrayBuffer()), async f => new Uint8Array(await (await get('vendor/' + f)).arrayBuffer()))); name = file.name.replace(/\.glb$/i, '');
+    $('t').value = name.replace(/[_-]+/g, ' '); await build();
+    $('intro').hidden = $('ex').hidden = true; $('edit').hidden = false; $('pick').textContent = T.other;
+    await view(scene, { light: 'studio' });
+  } catch (e) { status(''); $('e').textContent = e.message; }
+}
+$('w').onchange = () => parts && build();
+$('i').onchange = e => e.target.files[0] && open(e.target.files[0]);
+let depth = 0;
+addEventListener('dragenter', e => { e.preventDefault(); depth++; document.body.classList.add('over'); });
+addEventListener('dragleave', () => { if (!--depth) document.body.classList.remove('over'); });
+addEventListener('dragover', e => e.preventDefault());
+addEventListener('drop', e => { e.preventDefault(); depth = 0; document.body.classList.remove('over'); const f = e.dataTransfer.files[0]; if (f) open(f); });
+$('d').onclick = async () => {
+  const d = $('d'), t = d.textContent; d.disabled = true; d.textContent = T.wait;
+  try {
+    let poster;
+    if (v) {
+      const bm = await createImageBitmap(await v.blob()), x = innerWidth > 720 ? bm.width * 400 / innerWidth | 0 : 0, w = bm.width - x, k = Math.min(1, 1200 / w), c = new OffscreenCanvas(w * k | 0, bm.height * k | 0); c.getContext('2d').drawImage(bm, x, 0, w, bm.height, 0, 0, c.width, c.height);
+      poster = new Uint8Array(await (await c.convertToBlob({ type: 'image/jpeg', quality: .85 })).arrayBuffer());
+    }
+    const out = html({ files, wasm, scene, title: $('t').value || name, options: v?.view() ?? {}, poster, b64 }), a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([out], { type: 'text/html' })); a.download = name + '.html'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 6e4);
+  } catch (e) { $('e').textContent = e.message; }
+  d.disabled = false; d.textContent = t;
+};
+const EX = { quetzal: { light: 'forest', azimuth: 49, elevation: 3, fov: 21, aperture: .006, floor: false }, car: { light: 'studio', azimuth: 38, elevation: 16, fov: 24 }, materials: { light: 'studio', azimuth: 14, elevation: 17, fov: 24 } };
+const example = async k => { try { status(TXT.read); await view(await (await get(`examples/${k}.qz`)).arrayBuffer(), EX[k]); } catch (e) { $('e').textContent = e.message; } };
+Object.keys(EX).forEach((k, i) => { const b = document.createElement('button'); b.textContent = T.ex[i]; b.onclick = () => example(k); $('ex').append(b); });
+if (new URLSearchParams(location.search).get('example') !== 'none') example('car');
+window.ready = true;
+</script></html>
