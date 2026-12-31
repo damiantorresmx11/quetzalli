@@ -47,9 +47,9 @@ import { decompress } from './decompress.mjs';
 import { core, container, html, LIGHTS } from './pack.mjs';
 const $ = i => document.getElementById(i), es = ES, T = es ? {
   h: 'Tu modelo 3D, con luz real, en un solo archivo HTML', p: 'Suelta un .glb en cualquier parte de esta página. Obtienes un archivo que abre en cualquier navegador moderno, sin conexión y con trazado de rayos. El modelo no sale de tu computadora.',
-  title: 'Título', light: 'Luz', floor: 'Apoyarlo en un piso', webp: 'Texturas más ligeras', view: 'El archivo abrirá con la vista que ves ahora. Arrastra para cambiarla.', pick: 'Elegir un .glb', other: 'Elegir otro .glb', try: 'O prueba con', drop: 'Suelta tu .glb', dl: 'Descargar HTML', wait: 'Empaquetando…',
+  title: 'Título', light: 'Luz', floor: 'Apoyarlo en un piso', webp: 'Texturas más ligeras', view: 'El archivo abrirá con la vista que ves ahora. Arrastra para cambiarla.', pick: 'Elegir un .glb', other: 'Elegir otro .glb', try: 'O prueba con', drop: 'Suelta tu .glb', dl: 'Descargar HTML', wait: 'Empaquetando…', load: 'Descargando el ejemplo…',
   glb: 'Solo se aceptan archivos .glb. Exporta tu modelo como glTF binario.', ex: ['Quetzal', 'Coche', 'Materiales'],
-} : { title: 'Title', other: 'Choose another .glb', dl: 'Download HTML', wait: 'Packing…', glb: 'Only .glb files are accepted. Export your model as binary glTF.', ex: ['Quetzal', 'Toy car', 'Materials'] };
+} : { title: 'Title', other: 'Choose another .glb', dl: 'Download HTML', wait: 'Packing…', load: 'Downloading the example…', glb: 'Only .glb files are accepted. Export your model as binary glTF.', ex: ['Quetzal', 'Toy car', 'Materials'] };
 if (es) { document.documentElement.lang = 'es'; document.querySelectorAll('[data-t]').forEach(e => e.textContent = T[e.dataset.t] ?? e.textContent); }
 const get = async f => { const r = await fetch(f); if (!r.ok) throw new Error(`${f}: ${r.status}`); return r; };
 const names = ['trace', 'denoise', 'display'], files = {}, wasm = new Uint8Array(await (await get('dist/quetzalli.wasm')).arrayBuffer());
@@ -58,18 +58,19 @@ const engine = await core(wasm);
 const gzip = async d => new Uint8Array(await new Response(new Blob([d]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
 const b64 = u => { let s = ''; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode(...u.subarray(i, i + 32768)); return btoa(s); };
 const status = (t, bad) => { $('s').textContent = t; if (bad) $('e').textContent = t; };
-let v, parts, scene, name = 'model', token = 0;
+let v, parts, scene, name = 'model', token = 0, want = {};
 
+// `want` holds the choices made in the panel, so that none is lost while a model is still loading
+function clear() { v?.destroy(); v = window.quetzalli = null; const c = $('c').cloneNode(); $('c').replaceWith(c); return [++token, c]; }
 async function view(sc, options) {
-  const k = ++token; v?.destroy(); v = null;
-  const c = $('c').cloneNode(); $('c').replaceWith(c);
-  const a = await start({ wasm: wasm.slice(), scene: sc, canvas: c, status, options: { ...options, shift: innerWidth > 720 ? 200 / innerWidth : 0 }, shaders: files });
+  const [k, c] = clear(); want = { light: 'studio', floor: true, ...options }; sync();
+  const a = await start({ wasm: wasm.slice(), scene: sc, canvas: c, status: (t, bad) => k === token && status(t, bad), options: { ...want, shift: innerWidth > 720 ? 200 / innerWidth : 0 }, shaders: files });
   if (k !== token) return a.destroy();
-  v = a; window.quetzalli = a; sync();
+  v = window.quetzalli = a; if (LIGHTS[a.state.light] !== want.light) a.setLight(LIGHTS.indexOf(want.light)); if (a.state.floor !== want.floor) a.setFloor(want.floor);
 }
-function sync() { [...$('l').children].forEach((b, i) => b.setAttribute('aria-pressed', v?.state.light === i)); if (v) $('f').checked = v.state.floor; }
-TXT.L.forEach((t, i) => { const b = document.createElement('button'); b.textContent = t; b.onclick = () => { v?.setLight(i); sync(); }; $('l').append(b); });
-$('f').onchange = e => v?.setFloor(e.target.checked);
+function sync() { [...$('l').children].forEach((b, i) => b.setAttribute('aria-pressed', want.light === LIGHTS[i])); $('f').checked = want.floor; }
+TXT.L.forEach((t, i) => { const b = document.createElement('button'); b.textContent = t; b.onclick = () => { want.light = LIGHTS[i]; v?.setLight(i); sync(); }; $('l').append(b); });
+$('f').onchange = e => { want.floor = e.target.checked; v?.setFloor(want.floor); };
 
 // textures become WebP when that saves space
 async function lighten(p) {
@@ -87,7 +88,7 @@ async function open(file) {
   $('e').textContent = '';
   try {
     if (!/\.glb$/i.test(file.name)) throw new Error(T.glb);
-    status(TXT.read); parts = engine.pack(await decompress(new Uint8Array(await file.arrayBuffer()), async f => new Uint8Array(await (await get('vendor/' + f)).arrayBuffer()))); name = file.name.replace(/\.glb$/i, '');
+    clear(); status(TXT.read); parts = engine.pack(await decompress(new Uint8Array(await file.arrayBuffer()), async f => new Uint8Array(await (await get('vendor/' + f)).arrayBuffer()))); name = file.name.replace(/\.glb$/i, '');
     $('t').value = name.replace(/[_-]+/g, ' '); await build();
     $('intro').hidden = $('ex').hidden = true; $('edit').hidden = false; $('pick').textContent = T.other;
     await view(scene, { light: 'studio' });
@@ -108,13 +109,20 @@ $('d').onclick = async () => {
       const bm = await createImageBitmap(await v.blob()), x = innerWidth > 720 ? bm.width * 400 / innerWidth | 0 : 0, w = bm.width - x, k = Math.min(1, 1200 / w), c = new OffscreenCanvas(w * k | 0, bm.height * k | 0); c.getContext('2d').drawImage(bm, x, 0, w, bm.height, 0, 0, c.width, c.height);
       poster = new Uint8Array(await (await c.convertToBlob({ type: 'image/jpeg', quality: .85 })).arrayBuffer());
     }
-    const out = html({ files, wasm, scene, title: $('t').value || name, options: v?.view() ?? {}, poster, b64 }), a = document.createElement('a');
+    const out = html({ files, wasm, scene, title: $('t').value || name, options: v?.view() ?? want, poster, b64 }), a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([out], { type: 'text/html' })); a.download = name + '.html'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 6e4);
   } catch (e) { $('e').textContent = e.message; }
   d.disabled = false; d.textContent = t;
 };
 const EX = { quetzal: { light: 'forest', azimuth: 49, elevation: 3, fov: 21, aperture: .006, floor: false }, car: { light: 'studio', azimuth: 38, elevation: 16, fov: 24 }, materials: { light: 'studio', azimuth: 14, elevation: 17, fov: 24 } };
-const example = async k => { try { status(TXT.read); await view(await (await get(`examples/${k}.qz`)).arrayBuffer(), EX[k]); } catch (e) { $('e').textContent = e.message; } };
+const example = async k => {
+  $('e').textContent = ''; const [t] = clear(), say = p => t === token && status(`${T.load} ${Math.round(p * 100)} %`); say(0);
+  try {
+    const r = await get(`examples/${k}.qz`), n = +r.headers.get('content-length') || 0, buf = []; let got = 0;
+    for (const q = r.body.getReader(); ;) { const { done, value } = await q.read(); if (done) break; buf.push(value); got += value.length; if (n) say(Math.min(1, got / n)); }
+    const o = await new Blob(buf).arrayBuffer(); if (t === token) await view(o, EX[k]);
+  } catch (e) { if (t === token) $('e').textContent = e.message; }
+};
 Object.keys(EX).forEach((k, i) => { const b = document.createElement('button'); b.textContent = T.ex[i]; b.onclick = () => example(k); $('ex').append(b); });
 if (new URLSearchParams(location.search).get('example') !== 'none') example('car');
 window.ready = true;
