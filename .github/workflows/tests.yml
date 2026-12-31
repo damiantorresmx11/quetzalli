@@ -15,8 +15,8 @@ jobs:
       - run: rustup target add wasm32-unknown-unknown && npm run wasm
       - run: npm ci
       - run: npx playwright-core install --with-deps chromium
-      - run: npm test
-        env: { CHROME: playwright }
+      - run: xvfb-run -a npm test
+        env: { CHROME: playwright, HEADED: 1 }
   windows:
     runs-on: windows-latest
     steps:

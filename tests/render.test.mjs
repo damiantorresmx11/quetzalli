@@ -9,10 +9,12 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { pbr, sphere } from './glb.mjs';
 
 const { chromium } = await import('playwright-core').catch(() => ({}));
-const args = ['--no-sandbox', '--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-webgpu-adapter=swiftshader', '--ignore-gpu-blocklist'];
+const args = ['--no-sandbox', '--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-webgpu-adapter=swiftshader', '--ignore-gpu-blocklist'], headed = !!process.env.HEADED;
+// GitHub's machines lose the emulated GPU in headless mode; there the tests run under xvfb with HEADED=1
+if (headed) args.push('--use-vulkan=swiftshader', '--disable-vulkan-surface');
 // CHROME: path of a browser, or "playwright" for the one that `npx playwright-core install chromium` downloads
 const which = process.env.CHROME, where = which === 'playwright' ? { channel: 'chromium' } : which ? { executablePath: which } : { channel: 'chrome' };
-const browser = await chromium?.launch({ ...where, headless: true, args }).catch(e => { if (which) throw e; return null; });
+const browser = await chromium?.launch({ ...where, headless: !headed, args }).catch(e => { if (which) throw e; return null; });
 const skip = browser ? false : 'needs playwright-core and Chrome', dir = mkdtempSync(join(tmpdir(), 'qz-')), cli = fileURLToPath(new URL('../cli.mjs', import.meta.url));
 
 async function render(glb, options, size = 160, patch = s => s) {
