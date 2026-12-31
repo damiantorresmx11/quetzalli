@@ -167,10 +167,10 @@ async function start({ wasm, scene, canvas, status = () => { }, options = {}, sh
     }
     f++; return true;
   }
-  const show = () => run(q => {
+  const draw = (q, target) => {
     for (const k of KB) { const p = q.beginComputePass(); p.setPipeline(K); p.setBindGroup(0, k); p.dispatchWorkgroups(Math.ceil(W / 8), Math.ceil(H / 8)); p.end(); }
-    const d = q.beginRenderPass({ colorAttachments: [{ view: ctx.getCurrentTexture().createView(), loadOp: 'clear', storeOp: 'store' }] }); d.setPipeline(R); d.setBindGroup(0, RB); d.draw(3); d.end();
-  });
+    const d = q.beginRenderPass({ colorAttachments: [{ view: target.createView(), loadOp: 'clear', storeOp: 'store' }] }); d.setPipeline(R); d.setBindGroup(0, RB); d.draw(3); d.end();
+  }, show = () => run(q => draw(q, ctx.getCurrentTexture()));
 
   const touch = () => { dirty = true; last = performance.now(); }, ptr = new Map();
   let pinch = 0;
@@ -203,7 +203,14 @@ async function start({ wasm, scene, canvas, status = () => { }, options = {}, sh
       if (st.pan.some(v => v)) o.target = (options.target || center).map((v, k) => +(v + st.pan[k]).toPrecision(6));
       return o;
     },
-    async blob(type = 'image/png', q) { await show(); return new Promise(r => canvas.toBlob(r, type, q)); },
+    /** The picture as a file, read back from the GPU because canvas snapshots are unreliable with WebGPU. */
+    async blob(type = 'image/png', q) {
+      const w = canvas.width, h = canvas.height, row = Math.ceil(w / 64) * 256, t = dev.createTexture({ size: [w, h], format: fmt, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC }), b = dev.createBuffer({ size: row * h, usage: B.MAP_READ | B.COPY_DST });
+      await run(e => { draw(e, t); e.copyTextureToBuffer({ texture: t }, { buffer: b, bytesPerRow: row }, [w, h]); }); await b.mapAsync(1);
+      const s = new Uint8Array(b.getMappedRange()), o = new ImageData(w, h), bgr = fmt.startsWith('bgra') ? 2 : 0;
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * row + x * 4, k = (y * w + x) * 4; o.data[k] = s[i + bgr]; o.data[k + 1] = s[i + 1]; o.data[k + 2] = s[i + 2 - bgr]; o.data[k + 3] = 255; }
+      b.destroy(); t.destroy(); const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').putImageData(o, 0, 0); return new Promise(r => c.toBlob(r, type, q));
+    },
     async pixels() { const n = W * H * 16, r = dev.createBuffer({ size: n, usage: B.MAP_READ | B.COPY_DST }); await run(q => q.copyBufferToBuffer(O, 0, r, 0, n)); await r.mapAsync(1); return [W, H, new Float32Array(r.getMappedRange().slice(0))]; },
     destroy() { stop = true; ro.disconnect(); dev.destroy(); },
   };
