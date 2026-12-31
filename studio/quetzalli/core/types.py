@@ -41,6 +41,8 @@ class Material:
     film_nm: wp.float32
     film_ior: wp.float32
     film_var: wp.float32
+    emit_vcol: wp.int32     # emission multiplied by the vertex colour
+    xray: wp.float32        # weight of a see-through shell that only glows at its outline
     t_base: wp.int32
     t_rough: wp.int32
     t_norm: wp.int32

@@ -217,6 +217,14 @@ def k_surface(S: SceneData, P: Paths, q: wp.array(dtype=wp.int32), cnt: wp.array
         P.T[i] = T
     if maxc(s.emit) > 0.0:
         add_light(S, P, i, s.emit, dep)
+    if m.xray > 0.0:
+        # see-through shell: a glow that grows towards the outline, then straight on without spending a bounce
+        rim = wp.pow(1.0 - wp.abs(wp.dot(s.ns, d)), 2.5)
+        add_light(S, P, i, s.base * (m.xray * (1.6 * rim + 0.02)), dep)
+        P.T[i] = T * 0.96
+        P.o[i] = offset_ray(s.p, d, 0.0)
+        qn[wp.atomic_add(cnt, C_NEXT, 1)] = i
+        return
     if P.done[i] == 0:
         P.alb[i] = wp.lerp(s.base, one(), m.trans)
         if (I.flags & 8) != 0:

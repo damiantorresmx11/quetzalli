@@ -20,6 +20,8 @@
 | `sss`, `sss_r` | 0 | Random-walk subsurface scattering and its mean free path per channel. |
 | `irid`, `film_nm`, `film_ior`, `film_var` | 0, 400, 1.4, 0 | Thin-film interference: weight, thickness in nanometres, film index and random thickness variation. |
 | `emit` | 0 | Emitted radiance. Prefer light objects when you can: meshes are not sampled directly. |
+| `emit_vcol` | false | Multiplies the emission by the vertex colours. |
+| `xray` | 0 | See-through shell that glows at its outline, to show what is inside. Raise `max_depth` when many layers overlap, and place it with `shadow=False`. |
 | `tex`, `tex_rough`, `tex_normal`, `tex_emit` | none | Handles from `scene.texture(image, linear=False)`. Roughness reads the green channel. |
 | `bump`, `bump_strength`, `bump_freq` | none | Procedural relief: `skin`, `cloth`, `feather`, `bark`, `noise`, `leaf`, `hammered`, `brushed`. |
 | `grime`, `grime_freq` | 0, 1 | Fractal variation of the base colour. |

@@ -127,3 +127,24 @@ def test_subdivision_converges_and_keeps_topology():
     assert len(F2) == len(F) * 64
     assert len(V2) - len(F2) * 3 // 2 + len(F2) == 2                  # Euler characteristic
     assert np.abs(V2).max() < .5
+
+
+def test_xray_shell_shows_what_is_inside_and_glows_at_the_outline():
+    from quetzalli import geometry as G
+    s = qz.Scene("cpu")
+    V, F, uv = G.sphere(1., segments=48, rings=24)[:3]
+    s.add(s.mesh(V * .4, F), s.material(base=0., spec=0., emit=(1, 0, 0)))
+    s.add(s.mesh(V, F), s.material(base=(0, 0, 1), xray=1.), shadow=False)
+    s.camera((0, 0, 6), (0, 0, 0), 25)
+    r = qz.Renderer(s, 64, 64, max_depth=6).render(16).rgb
+    assert r[32, 32, 0] > .9 and r[32, 32, 2] < .1                  # the core is visible through the shell
+    x = np.arange(64)
+    assert r[32, :, 2].max() > .5 and abs(int(r[32, :, 2].argmax()) - 32) > 18
+
+
+def test_vertex_colours_can_drive_emission():
+    s = qz.Scene("cpu")
+    V = np.array([[-1, -1, 0], [1, -1, 0], [1, 1, 0], [-1, 1, 0]], float)
+    s.add(s.mesh(V, [[0, 1, 2], [0, 2, 3]], colors=np.tile([.2, .5, .1], (4, 1))), s.material(base=0., spec=0., emit=2., emit_vcol=True))
+    s.camera((0, 0, 4), (0, 0, 0), 20)
+    np.testing.assert_allclose(qz.Renderer(s, 16, 16).render(4).rgb[8, 8], [.4, 1., .2], rtol=1e-3)

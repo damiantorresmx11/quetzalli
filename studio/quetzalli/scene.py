@@ -24,7 +24,7 @@ def srgb(*c):
 BUMPS = dict(none=0, skin=1, cloth=2, feather=3, bark=4, noise=5, leaf=6, hammered=7, brushed=8)
 _MDEF = dict(base=.8, back=None, vcol=False, metallic=0., rough=.5, ior=1.5, spec=1., coat=0., coat_rough=.05, sheen=0., sheen_rough=.4,
              sheen_col=1., trans=0., abbe=0., atten=0., thin=0., thin_col=1., sss=0., sss_r=(.01, .004, .002), emit=0., irid=0., film_nm=400., film_ior=1.4,
-             film_var=0., tex=None, tex_rough=None, tex_normal=None, tex_emit=None, normal_scale=1., bump="none", bump_strength=0., bump_freq=1.,
+             film_var=0., emit_vcol=False, xray=0., tex=None, tex_rough=None, tex_normal=None, tex_emit=None, normal_scale=1., bump="none", bump_strength=0., bump_freq=1.,
              grime=0., grime_freq=1.)
 
 
@@ -296,8 +296,9 @@ class Scene:
         for i, m in enumerate(self.mats):
             a = A[i]
             a["base"], a["use_vcol"] = _v(m.base), int(m.vcol)
+            a["emit_vcol"] = int(m.emit_vcol)
             a["use_back"], a["back"] = int(m.back is not None), _v(0. if m.back is None else m.back)
-            for k in ("metallic", "rough", "ior", "spec", "coat", "coat_rough", "sheen", "sheen_rough", "trans", "thin", "sss", "irid", "film_nm", "film_ior", "film_var", "grime"):
+            for k in ("metallic", "rough", "ior", "spec", "coat", "coat_rough", "sheen", "sheen_rough", "trans", "thin", "sss", "irid", "film_nm", "film_ior", "film_var", "xray", "grime"):
                 a[k] = getattr(m, k)
             for k in ("sheen_col", "atten", "thin_col", "sss_r", "emit"):
                 a[k] = _v(getattr(m, k))

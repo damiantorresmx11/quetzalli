@@ -161,6 +161,8 @@ def surface(S: SceneData, i: int, face: int, b: wp.vec2, d: wp.vec3):
         c = tex4(S, m.t_rough, s.uv)
         s.rough = wp.clamp(s.rough * c[1], 0.0, 1.0)
     s.emit = m.emit
+    if m.emit_vcol == 1:
+        s.emit = mul(s.emit, S.C[ia] * b[0] + S.C[ib] * b[1] + S.C[ic] * w)
     if m.t_emit >= 0:
         c = tex4(S, m.t_emit, s.uv)
         s.emit = mul(s.emit, vec3(c[0], c[1], c[2]))
